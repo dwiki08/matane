@@ -6,6 +6,10 @@
 
 **MATANE ID** is a real-time interactive map console for public Indonesian highway, bridge, and municipal CCTV feeds. Built with Next.js, MapLibre GL JS, and `hls.js`, it aggregates publicly accessible traffic and city surveillance streams across the Indonesian archipelago into a single low-latency monitoring interface.
 
+| Total Feeds | Operator Networks | Corridors & Regions |
+| :---: | :---: | :---: |
+| **4,039+** | **49** | **125** |
+
 ![MATANE ID — Indonesia CCTV Surveillance](./docs/screenshots/preview.jpg)
 
 ---
