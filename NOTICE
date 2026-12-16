@@ -1,0 +1,39 @@
+THIRD-PARTY NOTICES AND ATTRIBUTIONS
+
+MATANE ID incorporates ideas, datasets, map tiles, and open-source libraries
+from the following projects and providers:
+
+--------------------------------------------------------------------------------
+1. OSIRIS (MIT License)
+   Copyright (c) 2026 simplifaisoul
+   Initial Indonesian toll-road CCTV catalog structure and HLS proxy pattern
+   were adapted from OSIRIS under the MIT License.
+
+--------------------------------------------------------------------------------
+2. Live-Environment-Streams
+   https://github.com/willytop8/Live-Environment-Streams
+   Public GeoJSON dataset used for selected Indonesian municipal/ATCS feeds.
+
+--------------------------------------------------------------------------------
+3. Map Data & Basemap Tiles
+   - Map Data: © OpenStreetMap contributors (ODbL)
+     https://www.openstreetmap.org/copyright
+   - Basemap Style & Tiles: © CARTO (Dark Matter)
+     https://carto.com/basemaps
+
+--------------------------------------------------------------------------------
+4. Key Open-Source Libraries
+   - Next.js (MIT) — https://nextjs.org/
+   - React (MIT) — https://react.dev/
+   - MapLibre GL JS (BSD-3-Clause) — https://maplibre.org/
+   - hls.js (Apache-2.0) — https://github.com/video-dev/hls.js
+   - Motion (MIT) — https://motion.dev/
+   - Lucide Icons (ISC) — https://lucide.dev/
+   - Tailwind CSS (MIT) — https://tailwindcss.com/
+
+--------------------------------------------------------------------------------
+5. Public CCTV Stream Providers
+   All live video feeds remain the sole property of their respective Indonesian
+   government agencies, municipal departments (Dishub / Diskominfo), and toll
+   road operators (BUJT / Bina Marga). MATANE ID does not host, record, or claim
+   ownership of any camera stream.

@@ -8,10 +8,11 @@ This document catalogs every upstream CCTV stream endpoint, data source, and con
 
 MATANE ID does **not** query a live upstream REST API to discover Indonesian highway cameras. Instead, it combines:
 
-1. **Static Camera Catalog** (`src/app/api/cctv/indonesia.ts`): **521 cameras** across **36 corridors/groups** (Bina Marga ITS & bridges, Jasa Marga & BUJT toll roads curated from `infotol.id`, and Bali Tower Jakarta city cameras).
+1. **Static Camera Catalog** (`src/lib/cctv/catalog-data.ts`): **521 cameras** across **36 corridors/groups** (Bina Marga ITS & bridges, Jasa Marga & BUJT toll roads curated from `infotol.id`, and Bali Tower Jakarta city cameras).
 2. **Coordinate Interpolation**: Most toll-road cameras only declare a `KM` marker in their name (e.g., `JTC KM 00+400 A`). Coordinates (`lat`, `lng`) are computed at module load via linear interpolation along per-corridor waypoint arrays (clamped to road endpoints).
-3. **Same-Origin HLS Proxy** (`src/app/api/cctv/hls/route.ts`): Proxies `.m3u8` playlists and `.ts` media segments server-side to bypass missing/inconsistent CORS headers and enforce a matching `Referer` header.
-4. **Optional Open Webcams Feed** (`src/app/api/cctv/open-webcams.ts`): Pulls public GeoJSON webcams (primarily YouTube Live embeds) filtered by `country_code === "ID"`.
+3. **Live Municipal & Provincial Feeds** (`src/lib/cctv/jogjakota.ts`, `src/lib/cctv/jogjaprov.ts`, `src/lib/cctv/bandung.ts`, `src/lib/cctv/semarang.ts`, `src/lib/cctv/malang.ts`, `src/lib/cctv/banjarmasin.ts`): Queries live public municipal/provincial CCTV APIs (cached 5 minutes in memory), including Yogyakarta (`cctv.jogjakota.go.id`, `cctv.jogjaprov.go.id`) and Bandung (`atcs-dishub.bandung.go.id`, `pelindung.bandung.go.id`).
+4. **Same-Origin HLS Proxy** (`src/app/api/hls/route.ts`): Proxies `.m3u8` playlists and `.ts` media segments server-side to bypass missing/inconsistent CORS headers, persist upstream session cookies, and enforce a matching `Referer` header.
+5. **Optional Open Webcams Feed** (`src/lib/cctv/open-webcams.ts`): Pulls public GeoJSON webcams (municipal HLS & YouTube Live embeds) filtered by `country_code === "ID"`.
 
 ```text
 Browser (hls.js / <video> / <iframe>)
@@ -64,6 +65,77 @@ If you also want non-highway public webcams in Indonesia (e.g., YouTube Live str
 - **Method:** `GET` (no API key required)
 - **Filter:** `feature.properties.country_code === "ID"` and `feature.properties.status !== "inactive"`
 - **Playback:** Convert `youtube.com/watch?v=<ID>` or `youtube.com/live/<ID>` into `https://www.youtube.com/embed/<ID>?autoplay=1&mute=1` and render in an `<iframe>`.
+
+### 2.4 Live Yogyakarta CCTV APIs (City & Provincial)
+
+MATANE ID integrates two live official Yogyakarta CCTV discovery endpoints (both cached in memory for 5 minutes and proxied via `/api/hls`):
+
+| Operator | Module | Discovery Endpoint | Stream Host (443) | Active Cameras | Example Stream URL |
+|---|---|---|---|---:|---|
+| **CCTV Yogyakarta (Pemkot)** | `src/lib/cctv/jogjakota.ts` | `GET https://cctv.jogjakota.go.id/home/getdata` | `cctvjss.jogjakota.go.id` | ~153 | `https://cctvjss.jogjakota.go.id/atcs/ATCS_apmd.stream/playlist.m3u8` |
+| **CCTV Jogja Istimewa (Pemda DIY)** | `src/lib/cctv/jogjaprov.ts` | `GET https://cctv.jogjaprov.go.id/api/v1/location-pins` | `cctv.jogjaprov.go.id` | ~673 | `https://cctv.jogjaprov.go.id/cctv-proxy/cctv-kominfosleman/streams/SimpangGedonganSleman.stream.m3u8` |
+
+#### Yogyakarta City (`cctv.jogjakota.go.id`)
+- **Required Request Headers:**
+  ```http
+  X-Requested-With: XMLHttpRequest
+  Referer: https://cctv.jogjakota.go.id/
+  ```
+  Without `X-Requested-With: XMLHttpRequest`, the endpoint responds with `"No direct script access allowed"`.
+- **Response Format:** JSON array of camera objects (`cctv_id`, `cctv_title`, `cctv_link`, `cctv_latitude`, `cctv_longitude`, `cctv_status`).
+- **Filter:** Keep entries where `cctv_status === "0"` (public; `"1"` = private, `"2"` = maintenance) and `cctv_link` contains `.m3u8`.
+- **Stream Delivery:** Wowza Streaming Engine HLS playlists on `cctvjss.jogjakota.go.id` (`/atcs/<stream>.stream/playlist.m3u8`).
+
+#### DI Yogyakarta / Jogja Istimewa (`cctv.jogjaprov.go.id`)
+- **Required Request Headers:**
+  ```http
+  Accept: application/vnd.api+json
+  ```
+- **Response Format:** JSON:API payload (`data[]` with `id` and `attributes`: `name`, `alias_name`, `pin_type`, `group_name`, `stream_url`, `lat`, `lng`, `active`, `disabled`, `visible`, `connected`).
+- **Filter:** Keep entries where `pin_type === "cctv"`, `active === true`, `disabled === false`, `visible === true`, `connected === true`, and `stream_url` contains `.m3u8`.
+- **Coverage:** Aggregates cameras across Sleman, Gunungkidul, Bantul, Kulon Progo, Kota Yogyakarta, UPT Malioboro, and Dishub DIY.
+- **Stream Delivery:** Proxied HLS playlists on `cctv.jogjaprov.go.id` (`/cctv-proxy/<group>/streams/<camera>.stream.m3u8`), with `Referer: https://cctv.jogjaprov.go.id/`.
+
+### 2.5 Live Bandung CCTV APIs (ATCS Dishub & Pelindung Diskominfo)
+
+MATANE ID integrates both official Bandung municipal CCTV sources (`src/lib/cctv/bandung.ts`, cached 5 minutes in memory and proxied via `/api/hls`):
+
+| Operator | Discovery Endpoint | Stream Host & Port | Active Cameras | Example Stream URL |
+|---|---|---|---:|---|
+| **ATCS Dishub Kota Bandung** | `POST https://atcs-dishub.bandung.go.id/ajax/lokasi` → `/ajax/cctv-list` → `/ajax/cctv-info` | `atcs-dishub.bandung.go.id:1990` | ~25 | `https://atcs-dishub.bandung.go.id:1990/SimpangLima/index.m3u8` |
+| **Pelindung Diskominfo Kota Bandung** | `GET https://pelindung.bandung.go.id:8443/api/cek` | `pelindung.bandung.go.id:3443` | ~434 | `https://pelindung.bandung.go.id:3443/video/DAHUA/DepanTo.m3u8` |
+
+#### ATCS Dishub Kota Bandung (`atcs-dishub.bandung.go.id`)
+- **Discovery Flow (3-step AJAX):**
+  1. `POST /ajax/lokasi` returns JSON intersections (`id_lokasi`, `nama_lokasi`, `lat_lokasi`, `lon_lokasi`).
+  2. `POST /ajax/cctv-list` (`id=<id_lokasi>`) returns HTML containing `showStreamingModal(<cam_id>)` links.
+  3. `POST /ajax/cctv-info` (`id=<cam_id>`) returns `{ name, desc, src }` where `src` is the `.m3u8` URL on port `1990`.
+- **Required Headers:** `X-Requested-With: XMLHttpRequest`, `Referer: https://atcs-dishub.bandung.go.id/`.
+
+#### Pelindung Diskominfo Kota Bandung (`pelindung.bandung.go.id`)
+- **Discovery Endpoint:** `GET https://pelindung.bandung.go.id:8443/api/cek` returns a JSON array (`id`, `cctv_name`, `lat`, `lng`, `stream_cctv`, `dinas`).
+- **Stream Delivery:** HLS playlists on `pelindung.bandung.go.id:3443` (`/video/<vendor>/<name>.m3u8`). Requires a browser-like `User-Agent` (`Mozilla/5.0 ...`) and `Referer: https://pelindung.bandung.go.id/` (non-Mozilla user agents time out on port `3443`).
+
+### 2.6 Bina Marga Toll Road Directory (`binamarga.pu.go.id/contents/cctv_tol`)
+
+The official Direktorat Jenderal Bina Marga portal aggregates BUJT toll-road CCTV feeds across **82 corridors** (`src/lib/cctv/binamarga-tol.ts` + `src/lib/cctv/binamarga-tol-data.ts`):
+
+- **Directory Page:** `GET https://binamarga.pu.go.id/contents/cctv_tol` — lists all `id_ruas` slugs (e.g., `akses-tanjung-priok`, `jakarta-cikampek`, `pekanbaru-dumai`, `balikpapan-samarinda`, `cikampek-palimanan`).
+- **Per-Corridor Page:** `GET https://binamarga.pu.go.id/contents/cctv_tol/?id_ruas=<slug>` — renders `<div class="card-cctv">` blocks containing `<video><source src="...m3u8">` and camera title `<h5>`.
+- **Extracted HLS Dataset:** **1,158 unique HLS cameras** across **70 corridors** and **26 BUJT hosts** (including `jmlive.jasamarga.com`, `pub2.hk-opt.com`, `pub.hk-opt.com`, `info.serbaraja-tollroad.co.id:20443`, `pptrlive.co.id`, `paspro-streaming.co.id`, `stream.bsdtol.com`, `cctv.ctptollways.com:2254`, `makassar.cctv.nusantarainfrastructure.com`, `cctvastra.lintasmarga.com`, `cctv.mms-corp.id`, `www.tjt-info.co.id`, `cctv.kkdm.co.id`, `api-cctv.margaharjaya.co.id`, `cctv.citramarga.com`, `mgt.desari.co.id`, and `cctv.cms.co.id`).
+- **Geolocation:** Because the HTML cards do not include coordinates, `binamarga-tol.ts` parses `KM` markers from camera titles and interpolates WGS84 coordinates along each corridor's endpoint geometry.
+
+### 2.7 Live Surakarta (Solo) & Gresik CCTV APIs
+
+| Operator | Module | Discovery Endpoint | Stream Host | Active Cameras | Example Stream URL |
+|---|---|---|---|---:|---|
+| **Pantaulin Dishub Surakarta (Solo)** | `src/lib/cctv/solo.ts` | `GET https://ccroom-dishub.surakarta.go.id/index.php/cctv` | `ccroom-dishub.surakarta.go.id` | ~200 | `https://ccroom-dishub.surakarta.go.id/stream/AGAS/playlist.m3u8` |
+| **CCTV Kanjeng Gresik** | `src/lib/cctv/gresik.ts` | `GET https://cctvkanjeng.gresikkab.go.id/api/v1/public/markers?kind=cctv` → `/api/v1/public/locations/<id>` | `cctvkanjeng.gresikkab.go.id` | ~84 | `https://cctvkanjeng.gresikkab.go.id/hls/bandara-bawean-3/index.m3u8` |
+| **CCTV Garut (Diskominfo Shinobi)** | `src/lib/cctv/garut.ts` | `GET https://shinobi[2].garutkab.go.id/<api_key>/monitor/garut` | `shinobi.garutkab.go.id`, `shinobi2.garutkab.go.id` | ~19 | `https://shinobi.garutkab.go.id/<api_key>/mp4/garut/tarogong/s.mp4` |
+| **JakCCTV (DKI Jakarta)** | `src/lib/cctv/jakcctv.ts` | `GET https://jakcctv.jakarta.go.id/publik/data?q=&page=1..N` | `dki-jkt.balitower.co.id:7028`, `jakcctv.jakarta.go.id` (iframe) | ~52 | `https://dki-jkt.balitower.co.id:7028/502045_JKP_POLDA_JPO-JL.-GATOT-SUBROTO-7_CCTV-01/embed.html` |
+
+- **Surakarta (Solo) On-Demand Activation:** Cold streams return `404` until activated via `POST https://ccroom-dishub.surakarta.go.id/api/cctv/start-stream` (`{ id }`) with the CSRF token and session cookie from `/index.php/cctv`. `/api/hls` handles this activation automatically on `404` when `?cctv_id=<id>` is present.
+- **Gresik (CCTV Kanjeng):** Public REST API returning online location markers (`cctv_online > 0`), with per-location camera lists containing direct `/hls/<slug>/index.m3u8` playlists.
 
 ---
 
@@ -186,6 +258,10 @@ export const HLS_PROXY_HOSTS: readonly string[] = [
   'toljomo.margaharjaya.co.id',
   'camera.jtd.co.id',
   'cctvjorrw1.com',
+  'cctvjss.jogjakota.go.id',
+  'cctv.jogjaprov.go.id',
+  'atcs-dishub.bandung.go.id',
+  'pelindung.bandung.go.id',
 ];
 
 export function needsHlsProxy(streamUrl: string): boolean {
@@ -365,6 +441,27 @@ curl -i -H "Referer: https://jmlive.jasamarga.com/" \
 # Test Bina Marga ITS playlist (port 8989)
 curl -i -H "Referer: https://its.binamarga.pu.go.id:8989/" \
   "https://its.binamarga.pu.go.id:8989/play/hls/CT-01/index.m3u8"
+
+# Test Yogyakarta City discovery API & HLS playlist
+curl -s -H "X-Requested-With: XMLHttpRequest" -H "Referer: https://cctv.jogjakota.go.id/" \
+  "https://cctv.jogjakota.go.id/home/getdata" | head -c 500
+curl -i -H "Referer: https://cctv.jogjakota.go.id/" \
+  "https://cctvjss.jogjakota.go.id/atcs/ATCS_apmd.stream/playlist.m3u8"
+
+# Test DI Yogyakarta (Jogja Istimewa) discovery API & HLS playlist
+curl -s -H "Accept: application/vnd.api+json" \
+  "https://cctv.jogjaprov.go.id/api/v1/location-pins" | head -c 500
+curl -i -H "Referer: https://cctv.jogjaprov.go.id/" \
+  "https://cctv.jogjaprov.go.id/cctv-proxy/cctv-kominfosleman/streams/SimpangGedonganSleman.stream.m3u8"
+
+# Test ATCS Dishub Bandung & Pelindung Bandung APIs and HLS playlists
+curl -s -X POST -H "X-Requested-With: XMLHttpRequest" -H "Referer: https://atcs-dishub.bandung.go.id/" \
+  "https://atcs-dishub.bandung.go.id/ajax/lokasi" | head -c 500
+curl -i -H "Referer: https://atcs-dishub.bandung.go.id/" \
+  "https://atcs-dishub.bandung.go.id:1990/SimpangLima/index.m3u8"
+curl -s -A "Mozilla/5.0" "https://pelindung.bandung.go.id:8443/api/cek" | head -c 500
+curl -i -A "Mozilla/5.0" -H "Referer: https://pelindung.bandung.go.id/" \
+  "https://pelindung.bandung.go.id:3443/video/DAHUA/DepanTo.m3u8"
 
 # Play directly with ffplay / VLC
 ffplay -headers $'Referer: https://jmlive.jasamarga.com/\r\n' \
