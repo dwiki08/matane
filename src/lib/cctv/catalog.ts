@@ -1,9 +1,17 @@
+import { fetchBandungCameras } from './bandung';
 import { fetchBanjarmasinCameras } from './banjarmasin';
+import { BINAMARGA_TOL_CAMERAS } from './binamarga-tol';
 import { CORRIDOR_GROUPS } from './catalog-data';
+import { fetchGarutCameras } from './garut';
+import { fetchGresikCameras } from './gresik';
+import { fetchJakCctvCameras } from './jakcctv';
+import { fetchJogjakotaCameras } from './jogjakota';
+import { fetchJogjaprovCameras } from './jogjaprov';
 import { fetchMalangCameras } from './malang';
 import { fetchIndonesiaCityCameras, islandOf } from './open-webcams';
 import { STREAM_OPERATORS, operatorForUrl } from './operators';
 import { fetchSemarangCameras } from './semarang';
+import { fetchSoloCameras } from './solo';
 import type { CctvCamera, CorridorSummary, OperatorSummary } from './types';
 
 /**
@@ -87,17 +95,52 @@ export interface CatalogSnapshot {
 
 /** Merge live municipal/ATCS feeds with the static highway/bridge catalog. */
 export async function getCatalogSnapshot(): Promise<CatalogSnapshot> {
-  const [semarangCameras, malangCameras, banjarmasinCameras, cityCameras] = await Promise.all([
+  const [
+    jogjakotaCameras,
+    jogjaprovCameras,
+    bandungCameras,
+    soloCameras,
+    gresikCameras,
+    garutCameras,
+    jakCctvCameras,
+    semarangCameras,
+    malangCameras,
+    banjarmasinCameras,
+    cityCameras,
+  ] = await Promise.all([
+    fetchJogjakotaCameras(),
+    fetchJogjaprovCameras(),
+    fetchBandungCameras(),
+    fetchSoloCameras(),
+    fetchGresikCameras(),
+    fetchGarutCameras(),
+    fetchJakCctvCameras(),
     fetchSemarangCameras(),
     fetchMalangCameras(),
     fetchBanjarmasinCameras(),
     fetchIndonesiaCityCameras(),
   ]);
   const seenUrls = new Set<string>();
+  const seenIds = new Set<string>();
   const cameras: CctvCamera[] = [];
-  for (const cam of [...semarangCameras, ...malangCameras, ...banjarmasinCameras, ...cityCameras, ...STATIC_CAMERAS]) {
-    if (seenUrls.has(cam.stream_url)) continue;
+  for (const cam of [
+    ...jogjakotaCameras,
+    ...jogjaprovCameras,
+    ...bandungCameras,
+    ...soloCameras,
+    ...gresikCameras,
+    ...garutCameras,
+    ...jakCctvCameras,
+    ...semarangCameras,
+    ...malangCameras,
+    ...banjarmasinCameras,
+    ...cityCameras,
+    ...BINAMARGA_TOL_CAMERAS,
+    ...STATIC_CAMERAS,
+  ]) {
+    if (seenUrls.has(cam.stream_url) || seenIds.has(cam.id)) continue;
     seenUrls.add(cam.stream_url);
+    seenIds.add(cam.id);
     cameras.push(cam);
   }
   return {

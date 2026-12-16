@@ -1,5 +1,5 @@
 /** How a camera's live feed is delivered to the browser. */
-export type CctvStreamType = 'hls' | 'iframe';
+export type CctvStreamType = 'hls' | 'iframe' | 'mp4';
 
 /** Coarse geographic groupings used for filtering. */
 export const ISLANDS = ['Java', 'Sumatra', 'Bali', 'Kalimantan'] as const;

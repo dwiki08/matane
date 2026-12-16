@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { APP_BRAND } from '@/lib/brand';
 import { isHlsProxyHost, operatorForUrl } from '@/lib/cctv/operators';
 import { toHlsProxyUrl } from '@/lib/cctv/hls';
+import { SOLO_HOST, startSoloStream } from '@/lib/cctv/solo';
 
 /**
  * Same-origin HLS proxy for Indonesian CCTV feeds.
@@ -25,7 +26,14 @@ const USER_AGENT = APP_BRAND.userAgent;
  * Allowlisted public CCTV hosts whose servers send an incomplete/newer
  * intermediate TLS chain that Node's bundled OpenSSL store cannot verify.
  */
-const RELAXED_TLS_HOSTS = new Set(['apps.ptbtu.com', 'streaming-cct.co.id']);
+const RELAXED_TLS_HOSTS = new Set([
+  'apps.ptbtu.com',
+  'streaming-cct.co.id',
+  'www.tjt-info.co.id',
+  'paspro-streaming.co.id',
+  'cijagolive.app-intracs.co.id',
+  'cctv.wikaserangpanimbang.com',
+]);
 
 /** Lightweight in-memory cookie jar keyed by `${origin}${dirPath}` or `${origin}` for bootstrapped sessions. */
 const cookieJar = new Map<string, Map<string, string>>();
@@ -175,6 +183,7 @@ async function fetchAllowlisted(start: URL, signal: AbortSignal): Promise<{ res:
 
   let url = start;
   let refreshedSession = false;
+  let startedSolo = false;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const hopOp = operatorForUrl(url.toString());
     const headers: Record<string, string> = {
@@ -186,6 +195,21 @@ async function fetchAllowlisted(start: URL, signal: AbortSignal): Promise<{ res:
 
     const res = await fetchOne(url, headers, signal);
     storeCookies(url, res.setCookies);
+
+    if (res.status === 404 && url.hostname === SOLO_HOST && !startedSolo) {
+      const soloId = url.searchParams.get('cctv_id');
+      if (soloId) {
+        startedSolo = true;
+        const activated = await startSoloStream(soloId, signal);
+        if (activated) {
+          const next = new URL(activated);
+          if (isAllowed(next)) {
+            url = next;
+            continue;
+          }
+        }
+      }
+    }
 
     if (res.status === 403 && hopOp?.sessionBootstrapUrl && !refreshedSession) {
       refreshedSession = true;

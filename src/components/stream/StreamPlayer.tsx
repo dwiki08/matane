@@ -10,6 +10,7 @@ export type StreamStatus = 'connecting' | 'live' | 'error';
 
 interface StreamPlayerProps {
   camera: CctvCamera;
+  fit?: 'cover' | 'contain';
   onStatus?: (status: StreamStatus, detail?: string) => void;
   /** Rendered over the video (HUD, labels). */
   overlay?: (status: StreamStatus) => React.ReactNode;
@@ -62,7 +63,7 @@ function attachHls(video: HTMLVideoElement, url: string, report: (s: StreamStatu
 }
 
 /** Live feed player for HLS and iframe cameras. Remount (via `key`) to switch cameras. */
-export function StreamPlayer({ camera, onStatus, overlay }: StreamPlayerProps) {
+export function StreamPlayer({ camera, fit = 'cover', onStatus, overlay }: StreamPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<StreamStatus>('connecting');
   const [attempt, setAttempt] = useState(0);
@@ -76,8 +77,25 @@ export function StreamPlayer({ camera, onStatus, overlay }: StreamPlayerProps) {
       setStatus(s);
       onStatusRef.current?.(s, detail);
     };
-    if (camera.stream_type !== 'hls' || !videoRef.current) return;
-    return attachHls(videoRef.current, camera.stream_url, report);
+    const video = videoRef.current;
+    if (!video) return;
+    if (camera.stream_type === 'hls') {
+      return attachHls(video, camera.stream_url, report);
+    }
+    if (camera.stream_type === 'mp4') {
+      const onPlaying = () => report('live');
+      const onError = () => report('error', 'stream playback failed');
+      video.addEventListener('playing', onPlaying);
+      video.addEventListener('error', onError);
+      video.src = camera.stream_url;
+      void video.play().catch(() => {});
+      return () => {
+        video.removeEventListener('playing', onPlaying);
+        video.removeEventListener('error', onError);
+        video.removeAttribute('src');
+        video.load();
+      };
+    }
   }, [camera, attempt]);
 
   const retry = () => {
@@ -87,8 +105,14 @@ export function StreamPlayer({ camera, onStatus, overlay }: StreamPlayerProps) {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
-      {camera.stream_type === 'hls' ? (
-        <video ref={videoRef} className="h-full w-full object-cover" muted playsInline autoPlay />
+      {camera.stream_type === 'hls' || camera.stream_type === 'mp4' ? (
+        <video
+          ref={videoRef}
+          className={`h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+          muted
+          playsInline
+          autoPlay
+        />
       ) : (
         <iframe
           key={attempt}
