@@ -6,6 +6,8 @@
 
 **MATANE ID** is a real-time interactive map console for public Indonesian highway, bridge, and municipal CCTV feeds. Built with Next.js, MapLibre GL JS, and `hls.js`, it aggregates publicly accessible traffic and city surveillance streams across the Indonesian archipelago into a single low-latency monitoring interface.
 
+![MATANE ID — Indonesia CCTV Surveillance](./docs/screenshots/preview.jpg)
+
 ---
 
 ## Features
@@ -109,10 +111,11 @@ All live camera feeds, map tiles, and third-party datasets belong to their respe
 
 ## Disclaimer
 
-1. **Independent Project**: MATANE ID is an independent, unofficial open-source project and is not affiliated with, endorsed by, or operated by any Indonesian government agency or toll-road operator.
-2. **No Hosting or Recording**: MATANE ID only aggregates publicly accessible live camera endpoints provided openly by their respective operators. It does **not** record, store, archive, or re-encode any video feeds.
-3. **Stream Availability**: Feed uptime, latency, and geographic access restrictions are controlled entirely by each upstream operator.
-4. **Removal / Takedown Requests**: If you represent an agency or operator and wish to have your public feed removed from this project, please open an issue at [github.com/dwiki08/matane/issues](https://github.com/dwiki08/matane/issues) and it will be removed promptly.
+1. **Hobby & Educational Purpose Only**: MATANE ID is created strictly as a personal **hobby and educational project** (non-commercial) for learning web mapping, real-time media streaming, and modern full-stack development.
+2. **Independent Project**: MATANE ID is an independent, unofficial open-source project and is not affiliated with, endorsed by, or operated by any Indonesian government agency or toll-road operator.
+3. **No Hosting or Recording**: MATANE ID only aggregates publicly accessible live camera endpoints provided openly by their respective operators. It does **not** record, store, archive, or re-encode any video feeds.
+4. **Stream Availability**: Feed uptime, latency, and geographic access restrictions are controlled entirely by each upstream operator.
+5. **Removal / Takedown Requests**: If you represent an agency or operator and wish to have your public feed removed from this project, please open an issue at [github.com/dwiki08/matane/issues](https://github.com/dwiki08/matane/issues) and it will be removed promptly.
 
 ---
 
