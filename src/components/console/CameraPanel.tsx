@@ -1,8 +1,8 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { ChevronLeft, ChevronRight, Copy, ExternalLink, Pin, PinOff, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, ExternalLink, Maximize2, Pin, PinOff, X } from 'lucide-react';
+import { useMemo } from 'react';
 import { Panel } from '@/components/ui/Panel';
 import { StreamHud } from '@/components/stream/StreamHud';
 import { StreamPlayer, type StreamStatus } from '@/components/stream/StreamPlayer';
@@ -16,26 +16,33 @@ interface CameraPanelProps {
   allCameras: readonly CctvCamera[];
   pinned: boolean;
   canPin: boolean;
+  fullscreen: boolean;
   onClose: () => void;
   onStep: (dir: 1 | -1) => void;
   onTogglePin: () => void;
+  onOpenFullscreen: () => void;
   onSelect: (id: string) => void;
   onStreamStatus: (camera: CctvCamera, status: StreamStatus, detail?: string) => void;
 }
 
 const NEARBY_LIMIT = 5;
 
-export function CameraPanel({ camera, allCameras, pinned, canPin, onClose, onStep, onTogglePin, onSelect, onStreamStatus }: CameraPanelProps) {
+export function CameraPanel({
+  camera,
+  allCameras,
+  pinned,
+  canPin,
+  fullscreen,
+  onClose,
+  onStep,
+  onTogglePin,
+  onOpenFullscreen,
+  onSelect,
+  onStreamStatus,
+}: CameraPanelProps) {
   const op = operatorById(camera.operator);
   const color = op?.color ?? 'var(--color-accent)';
   const nearby = useMemo(() => nearest(camera, allCameras, NEARBY_LIMIT), [camera, allCameras]);
-  const [copied, setCopied] = useState(false);
-
-  const copyCoords = async () => {
-    await navigator.clipboard.writeText(`${camera.lat.toFixed(6)}, ${camera.lng.toFixed(6)}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  };
 
   const fields: [string, string][] = [
     ['Latitude', formatLat(camera.lat, 5)],
@@ -82,12 +89,19 @@ export function CameraPanel({ camera, allCameras, pinned, canPin, onClose, onSte
 
         {/* Feed */}
         <div className="relative mx-3 aspect-video overflow-hidden rounded border border-line">
-          <StreamPlayer
-            key={camera.id}
-            camera={camera}
-            onStatus={(s, d) => onStreamStatus(camera, s, d)}
-            overlay={(s) => <StreamHud camera={camera} status={s} />}
-          />
+          {fullscreen ? (
+            <div className="grid-bg flex h-full w-full flex-col items-center justify-center gap-1.5 bg-black/80">
+              <Maximize2 size={16} className="text-accent" />
+              <div className="label text-accent">Expanded view active</div>
+            </div>
+          ) : (
+            <StreamPlayer
+              key={camera.id}
+              camera={camera}
+              onStatus={(s, d) => onStreamStatus(camera, s, d)}
+              overlay={(s) => <StreamHud camera={camera} status={s} />}
+            />
+          )}
         </div>
 
         {/* Actions */}
@@ -95,8 +109,8 @@ export function CameraPanel({ camera, allCameras, pinned, canPin, onClose, onSte
           <ActionButton onClick={onTogglePin} disabled={!pinned && !canPin} active={pinned}>
             {pinned ? <PinOff size={12} /> : <Pin size={12} />} {pinned ? 'Unpin' : 'Pin'}
           </ActionButton>
-          <ActionButton onClick={copyCoords}>
-            <Copy size={12} /> {copied ? 'Copied' : 'Coords'}
+          <ActionButton onClick={onOpenFullscreen} active={fullscreen}>
+            <Maximize2 size={12} /> Fullscreen
           </ActionButton>
           <ActionButton href={camera.stream_url}>
             <ExternalLink size={12} /> Source
