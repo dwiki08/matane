@@ -6,10 +6,10 @@ export const BASEMAP_STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-g
 /** Initial camera framing the Indonesian archipelago. */
 export const INITIAL_VIEW = { center: [110.5, -3.2] as [number, number], zoom: 4.3 };
 
-/** Pan limits — keeps the flat map focused on Indonesia. */
+/** Pan limits — generous buffer around Indonesia so floating side panels never trap edges of the archipelago. */
 export const MAX_BOUNDS: [[number, number], [number, number]] = [
-  [88, -16],
-  [146, 12],
+  [60, -28],
+  [170, 24],
 ];
 
 type PaintProp = Parameters<maplibregl.Map['setPaintProperty']>[1];

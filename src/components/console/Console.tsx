@@ -3,12 +3,13 @@
 import dynamic from 'next/dynamic';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FocusRequest, LngLat, MapPadding } from '@/components/map/types';
+import { createMapTelemetryChannel, type FocusRequest, type MapPadding } from '@/components/map/types';
 import type { StreamStatus } from '@/components/stream/StreamPlayer';
 import { useEventLog } from '@/hooks/useEventLog';
 import { filterCameras } from '@/lib/cctv/filter';
 import { ISLANDS, type CctvCamera, type CorridorSummary, type OperatorSummary } from '@/lib/cctv/types';
 import { BootSequence } from './BootSequence';
+import { CameraFullscreen } from './CameraFullscreen';
 import { CameraPanel } from './CameraPanel';
 import { FilterPanel } from './FilterPanel';
 import { StatusBar } from './StatusBar';
@@ -42,9 +43,9 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string[]>([]);
   const [wallOpen, setWallOpen] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
-  const [cursor, setCursor] = useState<LngLat | null>(null);
-  const [zoom, setZoom] = useState(4.3);
+  const [telemetry] = useState(() => createMapTelemetryChannel(4.3));
   const searchRef = useRef<HTMLInputElement>(null);
   const nonce = useRef(0);
 
@@ -152,6 +153,7 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (e.key === 'Escape') {
         if (typing) (e.target as HTMLElement).blur();
+        else if (fullscreenOpen) setFullscreenOpen(false);
         else if (wallOpen) setWallOpen(false);
         else setSelectedId(null);
         return;
@@ -163,11 +165,12 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
       } else if (e.key === ']') step(1);
       else if (e.key === '[') step(-1);
       else if (e.key.toLowerCase() === 'w') setWallOpen((v) => !v);
+      else if (e.key.toLowerCase() === 'f' && selectedId && !wallOpen) setFullscreenOpen((v) => !v);
       else if (e.key.toLowerCase() === 'p' && selectedId) togglePin(selectedId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step, togglePin, selectedId, wallOpen]);
+  }, [step, togglePin, selectedId, wallOpen, fullscreenOpen]);
 
   const metrics = [
     { label: 'Total feeds', value: cameras.length },
@@ -184,8 +187,8 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
         focus={focus}
         padding={padding}
         onSelect={select}
-        onCursor={setCursor}
-        onZoom={setZoom}
+        onCursor={telemetry.setCursor}
+        onZoom={telemetry.setZoom}
       />
 
       {/* Atmosphere */}
@@ -230,9 +233,14 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
                     allCameras={cameras}
                     pinned={pinned.includes(selected.id)}
                     canPin={pinned.length < WALL_CAPACITY}
-                    onClose={() => setSelectedId(null)}
+                    fullscreen={fullscreenOpen}
+                    onClose={() => {
+                      setFullscreenOpen(false);
+                      setSelectedId(null);
+                    }}
                     onStep={step}
                     onTogglePin={() => togglePin(selected.id)}
+                    onOpenFullscreen={() => setFullscreenOpen(true)}
                     onSelect={select}
                     onStreamStatus={onStreamStatus}
                   />
@@ -241,9 +249,23 @@ export function Console({ cameras, operators, corridors }: ConsoleProps) {
             </div>
           </div>
 
-          <StatusBar entries={entries} cursor={cursor} zoom={zoom} />
+          <StatusBar entries={entries} telemetry={telemetry} />
         </div>
       )}
+
+      <AnimatePresence>
+        {fullscreenOpen && selected && !wallOpen && (
+          <CameraFullscreen
+            camera={selected}
+            pinned={pinned.includes(selected.id)}
+            canPin={pinned.length < WALL_CAPACITY}
+            onClose={() => setFullscreenOpen(false)}
+            onStep={step}
+            onTogglePin={() => togglePin(selected.id)}
+            onStreamStatus={onStreamStatus}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {wallOpen && (

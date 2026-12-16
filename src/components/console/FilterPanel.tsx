@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, X } from 'lucide-react';
-import { useState, type Ref } from 'react';
+import { memo, useState, type Ref } from 'react';
 import { Panel } from '@/components/ui/Panel';
 import { operatorById } from '@/lib/cctv/operators';
 import type { CctvCamera, CorridorSummary, Island, OperatorSummary } from '@/lib/cctv/types';
@@ -15,8 +15,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'corridors', label: 'Corridors' },
 ];
 
-/** Max rows animated with a stagger on (re)render; the rest appear instantly. */
-const STAGGER_LIMIT = 18;
+const FEED_PAGE_SIZE = 80;
 
 interface FilterPanelProps {
   searchRef: Ref<HTMLInputElement>;
@@ -35,11 +34,25 @@ interface FilterPanelProps {
   onSelect: (id: string) => void;
 }
 
-export function FilterPanel(props: FilterPanelProps) {
+export const FilterPanel = memo(function FilterPanel(props: FilterPanelProps) {
   const { searchRef, filter, results, operators, corridors, islands, selectedId } = props;
   const [tab, setTab] = useState<Tab>('feeds');
+  const [visibleLimit, setVisibleLimit] = useState(FEED_PAGE_SIZE);
+  const [prevResults, setPrevResults] = useState(results);
+  if (prevResults !== results) {
+    setPrevResults(results);
+    setVisibleLimit(FEED_PAGE_SIZE);
+  }
   const activeCount = filter.operators.length + filter.corridors.length + filter.islands.length + (filter.query ? 1 : 0);
-  const maxOp = Math.max(...operators.map((o) => o.count));
+  const maxOp = Math.max(1, ...operators.map((o) => o.count));
+
+  const onListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (tab !== 'feeds' || visibleLimit >= results.length) return;
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+      setVisibleLimit((n) => Math.min(results.length, n + FEED_PAGE_SIZE));
+    }
+  };
 
   return (
     <Panel
@@ -111,7 +124,7 @@ export function FilterPanel(props: FilterPanelProps) {
         ))}
       </div>
 
-      <div className="scroll-thin relative min-h-0 flex-1 overflow-y-auto">
+      <div onScroll={onListScroll} className="scroll-thin relative min-h-0 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
@@ -120,7 +133,15 @@ export function FilterPanel(props: FilterPanelProps) {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.18 }}
           >
-            {tab === 'feeds' && <FeedList results={results} selectedId={selectedId} onSelect={props.onSelect} />}
+            {tab === 'feeds' && (
+              <FeedList
+                results={results}
+                visibleLimit={visibleLimit}
+                selectedId={selectedId}
+                onSelect={props.onSelect}
+                onShowMore={() => setVisibleLimit((n) => Math.min(results.length, n + FEED_PAGE_SIZE))}
+              />
+            )}
 
             {tab === 'operators' && (
               <ul className="space-y-1 p-2">
@@ -158,14 +179,11 @@ export function FilterPanel(props: FilterPanelProps) {
 
             {tab === 'corridors' && (
               <ul className="p-2">
-                {corridors.map((c, i) => {
+                {corridors.map((c) => {
                   const on = filter.corridors.includes(c.key);
                   return (
-                    <motion.li
+                    <li
                       key={c.key}
-                      initial={{ opacity: 0, x: -6 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: Math.min(i, STAGGER_LIMIT) * 0.015 }}
                       className={`group flex items-center gap-2 rounded px-2 py-1.5 transition hover:bg-white/[0.03] ${on ? 'bg-accent-soft' : ''}`}
                     >
                       <input
@@ -179,7 +197,7 @@ export function FilterPanel(props: FilterPanelProps) {
                         <span className={`text-[12px] ${on ? 'text-accent' : 'text-fg/90'}`}>{c.label}</span>
                         <span className="font-mono text-[10px] text-dim tabular-nums group-hover:text-accent">{c.count} ⌖</span>
                       </button>
-                    </motion.li>
+                    </li>
                   );
                 })}
               </ul>
@@ -189,29 +207,38 @@ export function FilterPanel(props: FilterPanelProps) {
       </div>
     </Panel>
   );
-}
+});
 
-function FeedList({ results, selectedId, onSelect }: { results: readonly CctvCamera[]; selectedId: string | null; onSelect: (id: string) => void }) {
+function FeedList({
+  results,
+  visibleLimit,
+  selectedId,
+  onSelect,
+  onShowMore,
+}: {
+  results: readonly CctvCamera[];
+  visibleLimit: number;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onShowMore: () => void;
+}) {
   if (results.length === 0) {
     return <div className="label p-6 text-center">No feeds match filter</div>;
   }
+  const visible = results.slice(0, visibleLimit);
+  const remaining = results.length - visible.length;
   return (
     <ul className="py-1">
-      {results.map((cam, i) => {
+      {visible.map((cam) => {
         const color = operatorById(cam.operator)?.color;
         const active = cam.id === selectedId;
         return (
-          <motion.li
-            key={cam.id}
-            initial={i < STAGGER_LIMIT ? { opacity: 0, x: -8 } : false}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.02, duration: 0.25 }}
-          >
+          <li key={cam.id}>
             <button
               onClick={() => onSelect(cam.id)}
               className={`relative flex w-full items-start gap-2.5 px-3 py-2 text-left transition hover:bg-white/[0.03] ${active ? 'bg-accent-soft' : ''}`}
             >
-              {active && <motion.span layoutId="feed-active" className="absolute inset-y-1 left-0 w-0.5 bg-accent shadow-[0_0_8px_rgb(34_211_238)]" />}
+              {active && <span className="absolute inset-y-1 left-0 w-0.5 bg-accent shadow-[0_0_8px_rgb(34_211_238)]" />}
               <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate text-[12px] ${active ? 'text-accent' : 'text-fg/90'}`}>{cam.name}</span>
@@ -221,9 +248,19 @@ function FeedList({ results, selectedId, onSelect }: { results: readonly CctvCam
               </span>
               <span className="mt-0.5 font-mono text-[9px] text-dim/70 uppercase">{cam.stream_type}</span>
             </button>
-          </motion.li>
+          </li>
         );
       })}
+      {remaining > 0 && (
+        <li className="px-3 py-2">
+          <button
+            onClick={onShowMore}
+            className="w-full rounded border border-line py-1.5 font-mono text-[10px] tracking-[0.15em] text-dim uppercase transition hover:border-accent/40 hover:text-accent"
+          >
+            Load more ({remaining} remaining)
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

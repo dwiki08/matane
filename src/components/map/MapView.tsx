@@ -47,8 +47,8 @@ function addCameraLayers(map: maplibregl.Map) {
     type: 'geojson',
     data: { type: 'FeatureCollection', features: [] },
     cluster: true,
-    clusterRadius: 42,
-    clusterMaxZoom: 11,
+    clusterRadius: 48,
+    clusterMaxZoom: 12,
   });
 
   const clusterSize: maplibregl.ExpressionSpecification = ['step', ['get', 'point_count'], 13, 10, 17, 40, 22, 100, 28];
@@ -167,7 +167,7 @@ export default function MapView({ cameras, selected, focus, padding, onSelect, o
       style: BASEMAP_STYLE_URL,
       center: INITIAL_VIEW.center,
       zoom: INITIAL_VIEW.zoom,
-      minZoom: 3.5,
+      minZoom: 2.5,
       maxZoom: 17,
       maxBounds: MAX_BOUNDS,
       renderWorldCopies: false,
@@ -217,9 +217,22 @@ export default function MapView({ cameras, selected, focus, padding, onSelect, o
       });
     });
 
-    map.on('mousemove', (e) => handlers.current.onCursor({ lng: e.lngLat.lng, lat: e.lngLat.lat }));
+    let lastCursorTs = 0;
+    let lastZoomTs = 0;
+    map.on('mousemove', (e) => {
+      const now = performance.now();
+      if (now - lastCursorTs < 80) return;
+      lastCursorTs = now;
+      handlers.current.onCursor({ lng: e.lngLat.lng, lat: e.lngLat.lat });
+    });
     map.on('mouseout', () => handlers.current.onCursor(null));
-    map.on('zoom', () => handlers.current.onZoom(map.getZoom()));
+    map.on('zoom', () => {
+      const now = performance.now();
+      if (now - lastZoomTs < 80) return;
+      lastZoomTs = now;
+      handlers.current.onZoom(map.getZoom());
+    });
+    map.on('zoomend', () => handlers.current.onZoom(map.getZoom()));
 
     return () => {
       popup.remove();
@@ -227,25 +240,6 @@ export default function MapView({ cameras, selected, focus, padding, onSelect, o
       mapRef.current = null;
     };
   }, []);
-
-  // ── Breathing glow on camera points ──
-  useEffect(() => {
-    if (!ready) return;
-    const map = mapRef.current!;
-    let raf = 0;
-    let last = 0;
-    const loop = (t: number) => {
-      raf = requestAnimationFrame(loop);
-      if (t - last < 50) return;
-      last = t;
-      const phase = (Math.sin(t / 520) + 1) / 2;
-      map.setPaintProperty('cam-glow', 'circle-radius', 8 + phase * 7);
-      map.setPaintProperty('cam-glow', 'circle-opacity', 0.28 - phase * 0.18);
-      map.setPaintProperty('cluster-halo', 'circle-opacity', 0.05 + phase * 0.09);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [ready]);
 
   // ── Data ──
   useEffect(() => {

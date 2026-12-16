@@ -1,7 +1,8 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import type { LngLat } from '@/components/map/types';
+import { useSyncExternalStore } from 'react';
+import type { MapTelemetryChannel } from '@/components/map/types';
 import type { LogEntry, LogLevel } from '@/hooks/useEventLog';
 import { formatLat, formatLng, formatTimeWib } from '@/lib/format';
 
@@ -16,12 +17,12 @@ const VISIBLE_ENTRIES = 6;
 
 interface StatusBarProps {
   entries: readonly LogEntry[];
-  cursor: LngLat | null;
-  zoom: number;
+  telemetry: MapTelemetryChannel;
 }
 
 /** Bottom strip: live activity log plus cursor/zoom telemetry. */
-export function StatusBar({ entries, cursor, zoom }: StatusBarProps) {
+export function StatusBar({ entries, telemetry }: StatusBarProps) {
+  const { cursor, zoom } = useSyncExternalStore(telemetry.subscribe, telemetry.getSnapshot, telemetry.getSnapshot);
   return (
     <motion.footer
       initial={{ y: 40, opacity: 0 }}
