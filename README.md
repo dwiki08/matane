@@ -10,7 +10,7 @@
 | :---: | :---: | :---: |
 | **4,039+** | **49** | **125** |
 
-![MATANE ID — Indonesia CCTV Surveillance](./docs/screenshots/preview.jpg)
+![MATANE ID — Indonesia CCTV Surveillance](./docs/screenshots/preview.webp)
 
 ---
 
